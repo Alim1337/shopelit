@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
+import { httpsUrl } from "@/lib/validations";
 import { getCurrentUser } from "@/lib/session";
 import { db } from "@/db";
 import {
@@ -37,7 +38,7 @@ const updateOrderSchema = z.object({
     .optional(),
   paymentStatus: z.enum(["pending", "paid", "failed", "refunded", "partially_refunded"]).optional(),
   trackingNumber: z.string().max(200).optional(),
-  trackingUrl: z.string().url().optional().or(z.literal("")),
+  trackingUrl: httpsUrl.optional().or(z.literal("")),
 });
 
 // ------------------------------------------------------------

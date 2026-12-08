@@ -1,6 +1,25 @@
 import { z } from "zod";
 
 // ============================================================
+// SHARED FIELD RULES
+// ============================================================
+
+// A URL that will be stored and later used as a link or an image source.
+// z.string().url() alone also accepts javascript:, data: and file: URLs, and
+// a stored "javascript:..." link runs code when someone clicks it.
+export const httpsUrl = z
+  .string()
+  .max(2048)
+  .url("Must be a valid URL")
+  .refine((value) => {
+    try {
+      return new URL(value).protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "The URL must start with https://");
+
+// ============================================================
 // AUTH SCHEMAS
 // ============================================================
 

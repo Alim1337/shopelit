@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
+import { httpsUrl } from "@/lib/validations";
 import { getCurrentUser } from "@/lib/session";
 import { db } from "@/db";
 import { categories, products } from "@/db/schema";
@@ -40,7 +41,7 @@ export async function GET() {
 const categorySchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
-  image: z.string().url().optional().or(z.literal("")),
+  image: httpsUrl.optional().or(z.literal("")),
   parentId: z.string().optional(),
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),

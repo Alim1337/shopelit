@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
+import { httpsUrl } from "@/lib/validations";
 import { getCurrentUser } from "@/lib/session";
 import { db } from "@/db";
 import { brands, products } from "@/db/schema";
@@ -40,8 +41,8 @@ export async function GET() {
 const brandSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
-  logo: z.string().url().optional().or(z.literal("")),
-  website: z.string().url().optional().or(z.literal("")),
+  logo: httpsUrl.optional().or(z.literal("")),
+  website: httpsUrl.optional().or(z.literal("")),
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
 });
