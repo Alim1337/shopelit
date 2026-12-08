@@ -5,7 +5,10 @@
  * an admin account, shipping zones/methods, and a couple of coupons.
  *
  * Usage:
- *   npx tsx src/db/seed/index.ts
+ *   npm run db:seed
+ *
+ * The super-admin account is created only when ADMIN_EMAIL and ADMIN_PASSWORD
+ * are set in the environment. Nothing about it is hard-coded.
  *
  * Safe to re-run: it checks for existing rows (by slug/email/code) and
  * skips ones that already exist instead of creating duplicates.
@@ -109,28 +112,35 @@ async function upsertProduct(data: {
   return id;
 }
 
-async function seedAdmin() {
-  const email = (process.env.ADMIN_EMAIL || "admin@shopelite.com").trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD;
-  const isLocalDb = /@(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(process.env.DATABASE_URL || "");
+// The super-admin comes from the environment only. There is deliberately no
+// default email and no default password, on any database (local or remote):
+// a login that is written in the source code is a login everyone knows.
+const MIN_ADMIN_PASSWORD_LENGTH = 12;
 
-  // Never create a well-known admin login on a remote (public) database
-  if (!password && !isLocalDb) {
-    console.log("  admin NOT created: set ADMIN_PASSWORD (and optionally ADMIN_EMAIL) to create one on a remote database");
+async function seedAdmin() {
+  const email = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || "";
+
+  if (!email || !password) {
+    console.log("  admin NOT created: set both ADMIN_EMAIL and ADMIN_PASSWORD to create the super-admin");
     return;
   }
-  if (password && password.length < 8) {
-    console.log("  admin NOT created: ADMIN_PASSWORD must be at least 8 characters");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    console.log("  admin NOT created: ADMIN_EMAIL is not a valid email address");
+    return;
+  }
+  if (password.length < MIN_ADMIN_PASSWORD_LENGTH) {
+    console.log(`  admin NOT created: ADMIN_PASSWORD must be at least ${MIN_ADMIN_PASSWORD_LENGTH} characters`);
     return;
   }
 
   const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (existing[0]) {
-    console.log(`  admin already exists (${email})`);
+    console.log(`  admin already exists (${email}), password left unchanged`);
     return;
   }
 
-  const passwordHash = await hashPassword(password || "Admin123!");
+  const passwordHash = await hashPassword(password);
   await db.insert(users).values({
     id: generateId("usr"),
     email,
@@ -142,7 +152,7 @@ async function seedAdmin() {
     passwordHash,
     isActive: true,
   });
-  console.log(password ? `  created admin: ${email}` : `  created admin: ${email} / Admin123! (local database only)`);
+  console.log(`  created admin: ${email}`);
 }
 
 async function seedShipping() {

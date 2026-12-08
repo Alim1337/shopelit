@@ -71,7 +71,7 @@ pg_restore --no-owner --no-privileges --clean --if-exists -d "PASTE_THE_SESSION_
 
 **Then run these in the Supabase SQL Editor:**
 
-1. **Your restored admin account still has the weak password from your local database.** Create a new hash on your PC:
+1. **Your restored admin account still has the password from your local database.** Give it a new one that is used nowhere else. Create a new hash on your PC:
 
 ```bat
 node -e "require('bcryptjs').hash(process.argv[1],12).then(console.log)" "YourNewStrongPassword"
@@ -80,7 +80,7 @@ node -e "require('bcryptjs').hash(process.argv[1],12).then(console.log)" "YourNe
 Then run (paste the printed hash between the quotes):
 
 ```sql
-UPDATE users SET password_hash = 'PASTE_HASH_HERE' WHERE email = 'admin@shopelite.com';
+UPDATE users SET password_hash = 'PASTE_HASH_HERE' WHERE email = 'YOUR_ADMIN_EMAIL';
 ```
 
 2. **Remove old login sessions** copied from your PC:
@@ -114,6 +114,8 @@ set ADMIN_EMAIL=you@example.com
 set ADMIN_PASSWORD=choose-a-strong-password
 npm run db:seed
 ```
+
+The seed creates the super-admin only when both variables are set (password of 12 characters or more). There is no default admin login.
 
 Close the terminal afterwards. Then run the Row Level Security script from 2a.
 
