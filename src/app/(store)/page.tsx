@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { db } from "@/db";
-import { products, categories, brands } from "@/db/schema";
+import { products, categories } from "@/db/schema";
 import { eq, desc, and, gte, or, isNull, lte } from "drizzle-orm";
 import HeroSection from "@/components/home/hero-section";
 import CategoriesSection from "@/components/home/categories-section";
@@ -9,6 +9,7 @@ import FlashSaleSection from "@/components/home/flash-sale-section";
 import NewsletterSection from "@/components/home/newsletter-section";
 import type { Product, Category } from "@/types";
 import { getAppUrl } from "@/lib/app-url";
+import { publicProductColumns } from "@/lib/public-product";
 
 export const metadata: Metadata = {
   title: "ShopElite - Premium E-Commerce Platform",
@@ -29,14 +30,14 @@ async function getHomeData() {
       topCategories,
     ] = await Promise.all([
       db
-        .select()
+        .select(publicProductColumns)
         .from(products)
         .where(and(eq(products.status, "active"), eq(products.isFeatured, true)))
         .orderBy(desc(products.createdAt))
         .limit(8),
 
       db
-        .select()
+        .select(publicProductColumns)
         .from(products)
         .where(
           and(eq(products.status, "active"), eq(products.isNewArrival, true))
@@ -45,7 +46,7 @@ async function getHomeData() {
         .limit(8),
 
       db
-        .select()
+        .select(publicProductColumns)
         .from(products)
         .where(
           and(eq(products.status, "active"), eq(products.isBestSeller, true))
@@ -54,7 +55,7 @@ async function getHomeData() {
         .limit(8),
 
       db
-        .select()
+        .select(publicProductColumns)
         .from(products)
         .where(
           and(
