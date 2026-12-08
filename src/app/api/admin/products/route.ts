@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { productSchema } from "@/lib/validations";
+import { productSchema, httpsUrl } from "@/lib/validations";
+import { sanitizeRichHtml } from "@/lib/sanitize-html";
 import { getCurrentUser } from "@/lib/session";
 import { db } from "@/db";
 import { products } from "@/db/schema";
@@ -57,6 +58,13 @@ export async function POST(req: NextRequest) {
     }
 
     const data = result.data;
+
+    // Only https: links are stored (no javascript:, data: or http:)
+    if (data.videoUrl) {
+      const video = httpsUrl.safeParse(data.videoUrl);
+      if (!video.success) return validationErrorResponse(video.error);
+    }
+
     const slug = data.slug || createSlug(data.name);
 
     const productId = generateId("prod");
@@ -66,7 +74,8 @@ export async function POST(req: NextRequest) {
       slug,
       sku: data.sku,
       description: data.description ?? null,
-      richDescription: data.richDescription ?? null,
+      // Stored HTML is rendered on the product page: strip anything executable
+      richDescription: sanitizeRichHtml(data.richDescription),
       categoryId: data.categoryId ?? null,
       brandId: data.brandId ?? null,
       status: data.status,

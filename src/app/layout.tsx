@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
 import { Toaster } from "sonner";
 import "./globals.css";
 import { getAppUrl } from "@/lib/app-url";
@@ -73,7 +74,12 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Per-request nonce created in src/proxy.ts. The Content-Security-Policy
+  // only runs inline scripts that carry it. Reading the request here also
+  // makes every page render per request, which a nonce requires.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -90,6 +96,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       >
         {/* Apply dark mode class before React hydrates to prevent FOUC */}
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `(function(){var t=localStorage.getItem('theme');if(t==='dark')document.documentElement.classList.add('dark');})();`,
           }}

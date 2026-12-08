@@ -4,6 +4,7 @@ import { products, categories, brands, productVariants, reviews, users } from "@
 import { eq, and, desc } from "drizzle-orm";
 import { successResponse, notFoundResponse, errorResponse } from "@/lib/api";
 import { publicProductColumns, isPublicProduct } from "@/lib/public-product";
+import { sanitizeRichHtml } from "@/lib/sanitize-html";
 
 export async function GET(
   _req: NextRequest,
@@ -76,6 +77,8 @@ export async function GET(
 
     return successResponse({
       ...product,
+      // Rendered as HTML by the product page: never send it unsanitised
+      richDescription: sanitizeRichHtml(product.richDescription),
       category,
       brand,
       variants,

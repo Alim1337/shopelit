@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { blogPosts, blogCategories, users } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { formatDate } from "@/lib/utils";
+import { sanitizeRichHtml } from "@/lib/sanitize-html";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +81,7 @@ export default async function BlogDetailPage({
 
       <div
         className="prose prose-slate dark:prose-invert max-w-none mt-8"
-        dangerouslySetInnerHTML={{ __html: post.content }}
+        dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(post.content) }}
       />
 
       {post.tags && post.tags.length > 0 && (
