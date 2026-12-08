@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { db } from "@/db";
-import { products, categories, brands, reviews } from "@/db/schema";
-import { eq, and, gte, lte, ilike, or, desc, asc, sql, inArray, isNull } from "drizzle-orm";
+import { products, categories, brands } from "@/db/schema";
+import { eq, and, gte, lte, ilike, or, desc, asc, sql, isNull, type SQL } from "drizzle-orm";
 import { successResponse, errorResponse, getPagination, buildPaginatedResponse } from "@/lib/api";
+import { publicProductColumns, isPublicProduct } from "@/lib/public-product";
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,18 +23,13 @@ export async function GET(req: NextRequest) {
     const isFeatured = searchParams.get("isFeatured");
     const isNewArrival = searchParams.get("isNewArrival");
     const isBestSeller = searchParams.get("isBestSeller");
-    const status = searchParams.get("status") || "active";
     const sortBy = searchParams.get("sortBy") || "newest";
 
-    // Build WHERE conditions
-    const conditions = [];
-
-    // Status filter
-    if (status === "active") {
-      conditions.push(eq(products.status, "active"));
-    } else if (status !== "all") {
-      conditions.push(eq(products.status, status as "draft" | "active" | "inactive" | "archived"));
-    }
+    // Build WHERE conditions.
+    // This endpoint is public: it only ever lists published products. A
+    // "status" query parameter is deliberately not read (the admin list has
+    // its own endpoint, /api/admin/products).
+    const conditions: (SQL | undefined)[] = [isPublicProduct];
 
     // Search
     if (search) {
@@ -125,7 +121,7 @@ export async function GET(req: NextRequest) {
         orderBy = desc(products.createdAt);
     }
 
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const whereClause = and(...conditions);
 
     // Get total count
     const [{ count }] = await db
@@ -136,7 +132,7 @@ export async function GET(req: NextRequest) {
     // Get products with joins
     const productList = await db
       .select({
-        product: products,
+        product: publicProductColumns,
         category: {
           id: categories.id,
           name: categories.name,

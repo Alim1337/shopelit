@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
-import { products, categories, brands } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { products } from "@/db/schema";
+import { and, eq, ne } from "drizzle-orm";
 import ProductDetailClient from "./product-detail-client";
 import type { Product } from "@/types";
+import { publicProductColumns, isPublicProduct } from "@/lib/public-product";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -23,7 +24,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         metaDescription: products.metaDescription,
       })
       .from(products)
-      .where(eq(products.slug, slug))
+      // No title or description for unpublished products
+      .where(and(eq(products.slug, slug), isPublicProduct))
       .limit(1);
 
     if (!result[0]) return { title: "Product Not Found" };
@@ -46,37 +48,49 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default async function ProductDetailPage({ params }: Props) {
-  const { slug } = await params;
-
+// Everything returned here is serialized into the page for the browser, so it
+// only selects the public columns and only published products.
+async function getProductPageData(slug: string) {
   try {
-    const result = await db
-      .select()
+    const [product] = await db
+      .select(publicProductColumns)
       .from(products)
-      .where(eq(products.slug, slug))
+      .where(and(eq(products.slug, slug), isPublicProduct))
       .limit(1);
 
-    if (!result[0] || result[0].status !== "active") {
-      notFound();
-    }
+    if (!product) return null;
 
-    // Fetch related products
-    const related = result[0].categoryId
+    const related = product.categoryId
       ? await db
-          .select()
+          .select(publicProductColumns)
           .from(products)
-          .where(eq(products.categoryId, result[0].categoryId))
+          .where(
+            and(
+              eq(products.categoryId, product.categoryId),
+              ne(products.id, product.id),
+              isPublicProduct
+            )
+          )
           .limit(4)
       : [];
 
-    return (
-      <ProductDetailClient
-        productSlug={slug}
-        initialProduct={result[0] as unknown as Product}
-        relatedProducts={related.filter((p) => p.id !== result[0].id) as unknown as Product[]}
-      />
-    );
+    return { product, related };
   } catch {
-    notFound();
+    return null;
   }
+}
+
+export default async function ProductDetailPage({ params }: Props) {
+  const { slug } = await params;
+
+  const data = await getProductPageData(slug);
+  if (!data) notFound();
+
+  return (
+    <ProductDetailClient
+      productSlug={slug}
+      initialProduct={data.product as unknown as Product}
+      relatedProducts={data.related as unknown as Product[]}
+    />
+  );
 }

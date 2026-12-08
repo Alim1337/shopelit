@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { products, categories, brands, productVariants, reviews, users } from "@/db/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { successResponse, notFoundResponse, errorResponse } from "@/lib/api";
+import { publicProductColumns, isPublicProduct } from "@/lib/public-product";
 
 export async function GET(
   _req: NextRequest,
@@ -13,7 +14,7 @@ export async function GET(
 
     const productResult = await db
       .select({
-        product: products,
+        product: publicProductColumns,
         category: {
           id: categories.id,
           name: categories.name,
@@ -30,7 +31,8 @@ export async function GET(
       .from(products)
       .leftJoin(categories, eq(products.categoryId, categories.id))
       .leftJoin(brands, eq(products.brandId, brands.id))
-      .where(eq(products.slug, slug))
+      // Unpublished products answer 404, exactly like unknown slugs
+      .where(and(eq(products.slug, slug), isPublicProduct))
       .limit(1);
 
     if (!productResult[0]) {

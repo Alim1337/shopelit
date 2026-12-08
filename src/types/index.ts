@@ -92,7 +92,9 @@ export interface Product {
   status: ProductStatus;
   price: string;
   compareAtPrice: string | null;
-  costPrice: string | null;
+  // Admin API only. Public responses and page props never contain it
+  // (see lib/public-product.ts).
+  costPrice?: string | null;
   discountPercentage: string | null;
   taxRate: string | null;
   stock: number;
