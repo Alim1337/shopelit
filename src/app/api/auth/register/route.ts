@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
 import { getAppUrl } from "@/lib/app-url";
-import { cookies } from "next/headers";
 import { registerSchema } from "@/lib/validations";
 import {
   createUser,
   getUserByEmail,
   createSession,
-  hashPassword,
+  hashToken,
+  SESSION_TTL_LONG,
 } from "@/lib/auth";
 import {
   successResponse,
@@ -19,7 +19,7 @@ import { sendWelcomeEmail, sendEmailVerification } from "@/lib/email";
 import { db } from "@/db";
 import { emailVerificationTokens } from "@/db/schema";
 import { generateId, generateToken } from "@/lib/utils";
-import { SESSION_COOKIE } from "@/lib/session";
+import { setSessionCookie } from "@/lib/session";
 
 export async function POST(req: NextRequest) {
   try {
@@ -65,7 +65,8 @@ export async function POST(req: NextRequest) {
     await db.insert(emailVerificationTokens).values({
       id: generateId("evt"),
       userId: user.id,
-      token: verificationToken,
+      // only the hash is stored; the raw token goes in the emailed link
+      token: hashToken(verificationToken),
       expiresAt,
     });
 
@@ -84,18 +85,11 @@ export async function POST(req: NextRequest) {
     const sessionToken = await createSession(
       user.id,
       getIpAddress(req),
-      req.headers.get("user-agent") ?? undefined
+      req.headers.get("user-agent") ?? undefined,
+      SESSION_TTL_LONG
     );
 
-    // Set session cookie
-    const cookieStore = await cookies();
-    cookieStore.set(SESSION_COOKIE, sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 30 * 24 * 60 * 60, // 30 days
-    });
+    await setSessionCookie(sessionToken, SESSION_TTL_LONG);
 
     return successResponse(
       {

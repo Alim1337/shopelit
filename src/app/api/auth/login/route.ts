@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
-import { cookies } from "next/headers";
 import { loginSchema } from "@/lib/validations";
 import {
   getUserByEmail,
   verifyPassword,
   createSession,
   updateUserLastLogin,
+  SESSION_TTL_LONG,
+  SESSION_TTL_SHORT,
 } from "@/lib/auth";
 import {
   successResponse,
@@ -14,7 +15,7 @@ import {
   rateLimit,
   getIpAddress,
 } from "@/lib/api";
-import { SESSION_COOKIE } from "@/lib/session";
+import { setSessionCookie } from "@/lib/session";
 
 export async function POST(req: NextRequest) {
   try {
@@ -52,27 +53,23 @@ export async function POST(req: NextRequest) {
       return errorResponse("Invalid email or password.", 401);
     }
 
+    // One lifetime for the cookie and for the session row: 30 days with
+    // "remember me", 24 hours without. (The row used to live 30 days either
+    // way, so a "short" session stayed valid server-side for a month.)
+    const ttlSeconds = rememberMe ? SESSION_TTL_LONG : SESSION_TTL_SHORT;
+
     // Create session
     const sessionToken = await createSession(
       user.id,
       ip,
-      req.headers.get("user-agent") ?? undefined
+      req.headers.get("user-agent") ?? undefined,
+      ttlSeconds
     );
 
     // Update last login
     await updateUserLastLogin(user.id);
 
-    // Set cookie
-    const cookieStore = await cookies();
-    const maxAge = rememberMe ? 30 * 24 * 60 * 60 : 24 * 60 * 60;
-
-    cookieStore.set(SESSION_COOKIE, sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge,
-    });
+    await setSessionCookie(sessionToken, ttlSeconds);
 
     return successResponse({
       user: {

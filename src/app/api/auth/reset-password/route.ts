@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { resetPasswordSchema } from "@/lib/validations";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, hashToken } from "@/lib/auth";
 import { db } from "@/db";
 import { passwordResetTokens, sessions, users } from "@/db/schema";
 import {
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
         .set({ usedAt: new Date() })
         .where(
           and(
-            eq(passwordResetTokens.token, token),
+            eq(passwordResetTokens.token, hashToken(token)),
             isNull(passwordResetTokens.usedAt),
             gt(passwordResetTokens.expiresAt, new Date())
           )

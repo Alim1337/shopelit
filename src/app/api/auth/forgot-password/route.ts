@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getAppUrl } from "@/lib/app-url";
 import { forgotPasswordSchema } from "@/lib/validations";
-import { getUserByEmail } from "@/lib/auth";
+import { getUserByEmail, hashToken } from "@/lib/auth";
 import { db } from "@/db";
 import { passwordResetTokens } from "@/db/schema";
 import { generateId, generateToken } from "@/lib/utils";
@@ -41,7 +41,8 @@ export async function POST(req: NextRequest) {
       await db.insert(passwordResetTokens).values({
         id: generateId("prt"),
         userId: user.id,
-        token,
+        // only the hash is stored; the raw token goes in the emailed link
+        token: hashToken(token),
         expiresAt,
       });
 

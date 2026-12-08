@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { emailVerificationTokens, users } from "@/db/schema";
+import { hashToken } from "@/lib/auth";
 import {
   successResponse,
   errorResponse,
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
         .set({ usedAt: new Date() })
         .where(
           and(
-            eq(emailVerificationTokens.token, result.data.token),
+            eq(emailVerificationTokens.token, hashToken(result.data.token)),
             isNull(emailVerificationTokens.usedAt),
             gt(emailVerificationTokens.expiresAt, new Date())
           )
