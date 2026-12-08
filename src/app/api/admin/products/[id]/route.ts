@@ -11,7 +11,7 @@ import {
   notFoundResponse,
   validationErrorResponse,
 } from "@/lib/api";
-import { productSchema } from "@/lib/validations";
+import { productUpdateSchema } from "@/lib/validations";
 
 export async function PATCH(
   req: NextRequest,
@@ -27,7 +27,9 @@ export async function PATCH(
     if (!existing[0]) return notFoundResponse("Product");
 
     const body = await req.json();
-    const result = productSchema.partial().safeParse(body);
+    // productUpdateSchema has no defaults: only the fields present in the
+    // body come back, so only those are written below.
+    const result = productUpdateSchema.safeParse(body);
     if (!result.success) return validationErrorResponse(result.error);
 
     const data = result.data;
