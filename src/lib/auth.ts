@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { db } from "@/db";
 import { users, sessions, oauthAccounts } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, lt } from "drizzle-orm";
 import { generateId, generateToken } from "./utils";
 import type { SessionUser, UserRole } from "@/types";
 
@@ -21,7 +22,24 @@ function getJwtSecret(): string {
   if (!devJwtSecret) devJwtSecret = generateToken(48);
   return devJwtSecret;
 }
-const SESSION_DURATION = 30 * 24 * 60 * 60 * 1000; // 30 days
+// Session lifetimes, in seconds. The same value is used for the cookie and
+// for the row in the database, so neither outlives the other.
+export const SESSION_TTL_LONG = 30 * 24 * 60 * 60; // "remember me": 30 days
+export const SESSION_TTL_SHORT = 24 * 60 * 60; // otherwise: 24 hours
+
+// ============================================================
+// TOKEN HASHING
+// ============================================================
+// Session, password-reset and email-verification tokens are bearer secrets:
+// whoever holds one is the user. Only their SHA-256 hash is stored, so a copy
+// of the database (backup, SQL injection, a leaked connection string) does
+// not contain a single usable token. The raw value exists only in the cookie
+// or in the emailed link.
+// A plain, unsalted hash is enough here because the tokens are 64 random
+// characters: there is nothing to guess, unlike a password.
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
 
 // ============================================================
 // PASSWORD HASHING
@@ -63,18 +81,27 @@ export function verifyToken<T = Record<string, unknown>>(
 // SESSION MANAGEMENT
 // ============================================================
 
+// Returns the raw token for the cookie. The database only gets its hash.
+// `ttlSeconds` must be the cookie's maxAge (see setSessionCookie).
 export async function createSession(
   userId: string,
   ipAddress?: string,
-  userAgent?: string
+  userAgent?: string,
+  ttlSeconds: number = SESSION_TTL_LONG
 ): Promise<string> {
   const token = generateToken(64);
-  const expiresAt = new Date(Date.now() + SESSION_DURATION);
+  const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+
+  // Housekeeping that does not depend on the scheduled job: drop this user's
+  // sessions that have already expired.
+  await db
+    .delete(sessions)
+    .where(and(eq(sessions.userId, userId), lt(sessions.expiresAt, new Date())));
 
   await db.insert(sessions).values({
     id: generateId("sess"),
     userId,
-    token,
+    token: hashToken(token),
     expiresAt,
     ipAddress,
     userAgent,
@@ -87,6 +114,7 @@ export async function getSession(
   token: string
 ): Promise<SessionUser | null> {
   if (!token) return null;
+  const tokenHash = hashToken(token);
 
   const result = await db
     .select({
@@ -103,7 +131,7 @@ export async function getSession(
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
-    .where(eq(sessions.token, token))
+    .where(eq(sessions.token, tokenHash))
     .limit(1);
 
   if (!result[0]) return null;
@@ -112,7 +140,7 @@ export async function getSession(
 
   // Check expiry
   if (new Date() > session.expiresAt) {
-    await db.delete(sessions).where(eq(sessions.token, token));
+    await db.delete(sessions).where(eq(sessions.token, tokenHash));
     return null;
   }
 
@@ -130,7 +158,7 @@ export async function getSession(
 }
 
 export async function deleteSession(token: string): Promise<void> {
-  await db.delete(sessions).where(eq(sessions.token, token));
+  await db.delete(sessions).where(eq(sessions.token, hashToken(token)));
 }
 
 export async function deleteUserSessions(userId: string): Promise<void> {

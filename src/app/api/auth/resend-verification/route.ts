@@ -3,6 +3,7 @@ import { getAppUrl } from "@/lib/app-url";
 import { db } from "@/db";
 import { emailVerificationTokens } from "@/db/schema";
 import { getCurrentUser } from "@/lib/session";
+import { hashToken } from "@/lib/auth";
 import { generateId, generateToken } from "@/lib/utils";
 import { sendEmailVerification } from "@/lib/email";
 import {
@@ -61,7 +62,8 @@ export async function POST() {
       await tx.insert(emailVerificationTokens).values({
         id: generateId("evt"),
         userId: user.id,
-        token,
+        // only the hash is stored; the raw token goes in the emailed link
+        token: hashToken(token),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       });
     });

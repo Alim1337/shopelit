@@ -1,8 +1,25 @@
 import { cookies } from "next/headers";
-import { getSession } from "./auth";
+import { getSession, SESSION_TTL_LONG } from "./auth";
 import type { SessionUser } from "@/types";
 
 export const SESSION_COOKIE = "shop_session";
+
+// The one place that writes the session cookie. `maxAgeSeconds` must be the
+// lifetime given to createSession for the same token, so the cookie and the
+// database row expire together.
+export async function setSessionCookie(
+  token: string,
+  maxAgeSeconds: number = SESSION_TTL_LONG
+): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: maxAgeSeconds,
+  });
+}
 
 // ============================================================
 // SERVER-SIDE SESSION HELPERS (for Server Components & API Routes)
