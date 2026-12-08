@@ -158,7 +158,8 @@ export default function CheckoutPage() {
       const data = await res.json();
 
       if (!data.success) {
-        toast.error(data.error || "Échec de la commande");
+        // Validation errors carry the field messages in `message`
+        toast.error(data.message || data.error || "Échec de la commande");
         return;
       }
 

@@ -69,17 +69,21 @@ export const changePasswordSchema = z
 // ADDRESS SCHEMA
 // ============================================================
 
+// The optional text fields accept null as well as a missing value. A saved
+// address read back from the database has null in its empty columns
+// (company, addressLine2, ...) and the checkout sends it back as received:
+// with .optional() alone every saved address failed validation.
 export const addressSchema = z.object({
   firstName: z.string().min(1, "First name is required").max(100),
   lastName: z.string().min(1, "Last name is required").max(100),
-  company: z.string().max(200).optional(),
+  company: z.string().max(200).nullish(),
   addressLine1: z.string().min(1, "Address is required").max(500),
-  addressLine2: z.string().max(500).optional(),
+  addressLine2: z.string().max(500).nullish(),
   city: z.string().min(1, "City is required").max(100),
-  state: z.string().max(100).optional(),
-  postalCode: z.string().max(20).optional(),
+  state: z.string().max(100).nullish(),
+  postalCode: z.string().max(20).nullish(),
   country: z.string().min(1, "Country is required").max(100),
-  phone: z.string().max(20).optional(),
+  phone: z.string().max(20).nullish(),
   isDefault: z.boolean().optional(),
   type: z.enum(["billing", "shipping", "both"]).optional(),
 });
