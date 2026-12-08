@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { productSchema, httpsUrl } from "@/lib/validations";
+import { sanitizeRichHtml } from "@/lib/sanitize-html";
 import { getCurrentUser } from "@/lib/session";
 import { db } from "@/db";
 import { products } from "@/db/schema";
@@ -73,7 +74,8 @@ export async function POST(req: NextRequest) {
       slug,
       sku: data.sku,
       description: data.description ?? null,
-      richDescription: data.richDescription ?? null,
+      // Stored HTML is rendered on the product page: strip anything executable
+      richDescription: sanitizeRichHtml(data.richDescription),
       categoryId: data.categoryId ?? null,
       brandId: data.brandId ?? null,
       status: data.status,

@@ -6,6 +6,7 @@ import { and, eq, ne } from "drizzle-orm";
 import ProductDetailClient from "./product-detail-client";
 import type { Product } from "@/types";
 import { publicProductColumns, isPublicProduct } from "@/lib/public-product";
+import { sanitizeRichHtml } from "@/lib/sanitize-html";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -52,13 +53,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // only selects the public columns and only published products.
 async function getProductPageData(slug: string) {
   try {
-    const [product] = await db
+    const [row] = await db
       .select(publicProductColumns)
       .from(products)
       .where(and(eq(products.slug, slug), isPublicProduct))
       .limit(1);
 
-    if (!product) return null;
+    if (!row) return null;
+
+    // The description is rendered as HTML in the browser: sanitise it here,
+    // on the server, before it is serialized into the page.
+    const product = { ...row, richDescription: sanitizeRichHtml(row.richDescription) };
 
     const related = product.categoryId
       ? await db
