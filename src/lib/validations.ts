@@ -88,7 +88,9 @@ export const addressSchema = z.object({
 // PRODUCT SCHEMA
 // ============================================================
 
-export const productSchema = z.object({
+// Field rules shared by create and update. There are deliberately NO
+// defaults here: defaults belong to creation only (see productUpdateSchema).
+const productFields = {
   name: z.string().min(1, "Product name is required").max(500),
   slug: z.string().min(1).max(500).optional(),
   sku: z.string().min(1, "SKU is required").max(100),
@@ -96,32 +98,59 @@ export const productSchema = z.object({
   richDescription: z.string().optional(),
   categoryId: z.string().optional(),
   brandId: z.string().optional(),
-  status: z.enum(["draft", "active", "inactive", "archived"]).default("draft"),
+  status: z.enum(["draft", "active", "inactive", "archived"]),
   price: z.number().positive("Price must be positive"),
   compareAtPrice: z.number().positive().optional(),
   costPrice: z.number().positive().optional(),
   discountPercentage: z.number().min(0).max(100).optional(),
-  taxRate: z.number().min(0).max(100).optional().default(0),
-  stock: z.number().int().min(0).default(0),
-  lowStockThreshold: z.number().int().min(0).optional().default(10),
-  allowBackorder: z.boolean().default(false),
+  taxRate: z.number().min(0).max(100).optional(),
+  stock: z.number().int().min(0),
+  lowStockThreshold: z.number().int().min(0).optional(),
+  allowBackorder: z.boolean(),
   weight: z.number().positive().optional(),
-  weightUnit: z.string().max(10).optional().default("kg"),
-  images: z.array(z.string()).default([]),
+  weightUnit: z.string().max(10).optional(),
+  images: z.array(z.string()),
   thumbnail: z.string().optional(),
   videoUrl: z.string().url().optional().or(z.literal("")),
-  tags: z.array(z.string()).default([]),
-  colors: z.array(z.string()).default([]),
-  sizes: z.array(z.string()).default([]),
-  isFeatured: z.boolean().default(false),
-  isNewArrival: z.boolean().default(false),
-  isBestSeller: z.boolean().default(false),
-  isOnSale: z.boolean().default(false),
+  tags: z.array(z.string()),
+  colors: z.array(z.string()),
+  sizes: z.array(z.string()),
+  isFeatured: z.boolean(),
+  isNewArrival: z.boolean(),
+  isBestSeller: z.boolean(),
+  isOnSale: z.boolean(),
   saleStartDate: z.string().optional().or(z.literal("")),
   saleEndDate: z.string().optional().or(z.literal("")),
   metaTitle: z.string().max(200).optional(),
   metaDescription: z.string().max(500).optional(),
+};
+
+// Create: missing fields fall back to defaults.
+export const productSchema = z.object({
+  ...productFields,
+  status: productFields.status.default("draft"),
+  taxRate: productFields.taxRate.default(0),
+  stock: productFields.stock.default(0),
+  lowStockThreshold: productFields.lowStockThreshold.default(10),
+  allowBackorder: productFields.allowBackorder.default(false),
+  weightUnit: productFields.weightUnit.default("kg"),
+  images: productFields.images.default([]),
+  tags: productFields.tags.default([]),
+  colors: productFields.colors.default([]),
+  sizes: productFields.sizes.default([]),
+  isFeatured: productFields.isFeatured.default(false),
+  isNewArrival: productFields.isNewArrival.default(false),
+  isBestSeller: productFields.isBestSeller.default(false),
+  isOnSale: productFields.isOnSale.default(false),
 });
+
+// Update (PATCH): every field is optional and a field that is not sent stays
+// absent from the parsed result, so it is not written.
+// Do NOT replace this with productSchema.partial(): in zod 4 a partial schema
+// still applies each .default(), so a body of { status } also produced
+// stock: 0, images: [], tags: [] and false for every flag, and the handler
+// wrote those over the real values.
+export const productUpdateSchema = z.object(productFields).partial();
 
 // ============================================================
 // CHECKOUT SCHEMA
@@ -220,6 +249,7 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type AddressInput = z.infer<typeof addressSchema>;
 export type ProductInput = z.infer<typeof productSchema>;
+export type ProductUpdateInput = z.infer<typeof productUpdateSchema>;
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 export type ReviewInput = z.infer<typeof reviewSchema>;
 export type CouponInput = z.infer<typeof couponSchema>;
