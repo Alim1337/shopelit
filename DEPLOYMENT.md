@@ -8,7 +8,7 @@ Commands are for Windows Command Prompt, run from the project folder.
 ## 0. Prepare the project
 
 1. Extract the zip into the project folder (overwrite when asked).
-2. **Delete `drizzle.config.json`**. It contains your local database password and is replaced by `drizzle.config.ts`.
+2. **Make sure there is no `drizzle.config.json`** in the folder. That old file held the local database password in plain text; it was removed from the repository and is git-ignored. `drizzle.config.ts` replaces it and reads `DATABASE_URL` from `.env`.
 3. Run:
 
 ```bat

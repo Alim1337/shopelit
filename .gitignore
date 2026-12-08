@@ -26,3 +26,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 deleted files/
+
+# drizzle-kit reads drizzle.config.ts (connection string from the environment).
+# A JSON config would hold the database password in plain text: never commit one.
+drizzle.config.json
