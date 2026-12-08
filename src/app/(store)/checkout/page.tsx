@@ -71,12 +71,18 @@ export default function CheckoutPage() {
       .finally(() => setLoadingCompanies(false));
   }, []);
 
-  // Load saved addresses for logged-in users
+  // Load saved addresses for logged-in users. Everyone else (guests, or any
+  // failure while loading) gets the empty address form: the form is only
+  // rendered when the selection is "new", so leaving it unset showed a guest
+  // no address fields at all and made a guest order impossible.
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => r.json())
       .then(async (meData) => {
-        if (!meData.success) return;
+        if (!meData.success) {
+          setSelectedAddressId("new");
+          return;
+        }
         setIsLoggedIn(true);
 
         const res = await fetch("/api/addresses");
@@ -90,7 +96,7 @@ export default function CheckoutPage() {
           setSelectedAddressId("new");
         }
       })
-      .catch(() => {});
+      .catch(() => setSelectedAddressId("new"));
   }, []);
 
   const selectSavedAddress = (addr: SavedAddress) => {
