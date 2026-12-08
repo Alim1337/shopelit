@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Truck, Banknote, Phone, MapPin, Plus, Check, Mail } from "lucide-react";
 import { toast } from "sonner";
@@ -55,9 +55,21 @@ export default function CheckoutPage() {
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
+  // Set once the order is accepted, just before the cart is emptied.
+  const orderPlaced = useRef(false);
+
+  // An empty cart has nothing to check out: send the visitor back to the cart.
+  // Two guards:
+  // - hasMounted: on a full page load the cart is still empty during
+  //   hydration (it is restored from localStorage right after), and
+  //   redirecting then bounced every refresh of /checkout to /cart.
+  // - orderPlaced: after a successful order the cart is emptied on purpose.
+  //   Redirecting to /cart at that point started a newer navigation, and the
+  //   router drops a pending navigation when a newer one starts, so the
+  //   customer landed on the empty cart instead of the confirmation page.
   useEffect(() => {
-    if (items.length === 0) router.replace("/cart");
-  }, [items.length, router]);
+    if (hasMounted && items.length === 0 && !orderPlaced.current) router.replace("/cart");
+  }, [hasMounted, items.length, router]);
 
   useEffect(() => {
     fetch("/api/shipping/methods")
@@ -163,6 +175,7 @@ export default function CheckoutPage() {
         return;
       }
 
+      orderPlaced.current = true;
       clearCart();
       toast.success("Commande passée avec succès !");
       router.push(`/checkout/success?order=${data.data.orderNumber}`);
