@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import type { ApiResponse } from "@/types";
@@ -114,8 +115,20 @@ export function buildPaginatedResponse<T>(
 }
 
 // ============================================================
-// RATE LIMITING (Simple in-memory implementation)
+// RATE LIMITING (in memory, per server instance)
 // ============================================================
+// What this limiter is: a counter kept in the memory of ONE running instance
+// of the app. That is a real limit on a single long-lived server. On Vercel
+// it is only a first line of defence:
+//   - every serverless instance has its own Map, and Vercel runs as many
+//     instances as the traffic needs, so the effective limit is
+//     "maxRequests x number of warm instances", not maxRequests;
+//   - an instance that is recycled or cold-started begins again at zero;
+//   - nothing is shared between regions.
+// It still stops a naive loop hitting one warm instance, and it costs nothing.
+// It does NOT reliably stop password guessing, coupon guessing, order spam or
+// email bombing. That needs a store shared by all instances (see AUDIT.md,
+// roadmap 0.5).
 
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
 const MAX_TRACKED_KEYS = 15000;
@@ -164,26 +177,58 @@ export function rateLimit(
 // REQUEST HELPERS
 // ============================================================
 
-// The first X-Forwarded-For entry is written by the CLIENT, so trusting it lets
-// anyone dodge every rate limit by sending a random value. Prefer headers set
-// by the hosting platform, and otherwise use the LAST entry, which is the one
-// appended by the closest proxy.
-//   Cloudflare: cf-connecting-ip   Netlify: x-nf-client-connection-ip
-//   Vercel / most proxies: x-forwarded-for   Self-hosted nginx: set x-real-ip
+// ------------------------------------------------------------
+// Client IP
+// ------------------------------------------------------------
+// The IP is the key of every anonymous rate limit, so it must come from a
+// value the client cannot choose. Any request header can be sent by the
+// client; a header is only trustworthy when the hosting platform is known to
+// overwrite it. Which one that is depends on where the app runs:
+//
+//   Vercel (detected through the VERCEL env var): the platform overwrites
+//     x-forwarded-for with the client's public IP "to prevent IP spoofing",
+//     and x-real-ip / x-vercel-forwarded-for carry the same value. Other
+//     vendors' headers (cf-connecting-ip, x-nf-client-connection-ip) are NOT
+//     set by Vercel: a client can put anything in them, so they are ignored.
+//
+//   Behind another proxy (Cloudflare, Netlify, nginx, ...): set
+//     TRUSTED_IP_HEADER to the one header that proxy overwrites, for example
+//     cf-connecting-ip or x-real-ip. Only do this when the app cannot be
+//     reached without going through that proxy, otherwise the header is
+//     client-controlled again.
+//
+//   Anything else: only the LAST x-forwarded-for entry is used. Every proxy
+//     appends the address it saw, so the last entry was written by the proxy
+//     closest to the app, while the first entries are whatever the client
+//     sent. With no proxy at all, this value is still client-controlled and
+//     all it is good for is a log line.
+//
+// Values that are not a syntactically valid IP are discarded.
+function lastValidIp(value: string | null): string | null {
+  if (!value) return null;
+  const parts = value.split(",");
+  const candidate = parts[parts.length - 1].trim();
+  return candidate.length <= 45 && isIP(candidate) ? candidate : null;
+}
+
 export function getIpAddress(req: NextRequest): string {
   const h = req.headers;
-  const platformIp =
-    h.get("cf-connecting-ip") ||
-    h.get("x-nf-client-connection-ip") ||
-    h.get("x-real-ip");
-  if (platformIp) return platformIp.trim();
 
-  const forwarded = h
-    .get("x-forwarded-for")
-    ?.split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return forwarded?.length ? forwarded[forwarded.length - 1] : "unknown";
+  const trustedHeader = process.env.TRUSTED_IP_HEADER?.trim().toLowerCase();
+  if (trustedHeader) {
+    return lastValidIp(h.get(trustedHeader)) ?? "unknown";
+  }
+
+  if (process.env.VERCEL) {
+    return (
+      lastValidIp(h.get("x-real-ip")) ??
+      lastValidIp(h.get("x-vercel-forwarded-for")) ??
+      lastValidIp(h.get("x-forwarded-for")) ??
+      "unknown"
+    );
+  }
+
+  return lastValidIp(h.get("x-forwarded-for")) ?? "unknown";
 }
 
 export function getUserAgent(req: NextRequest): string {
