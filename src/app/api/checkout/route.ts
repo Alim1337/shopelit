@@ -14,7 +14,7 @@ import {
   users,
   notifications,
 } from "@/db/schema";
-import { checkoutSchema } from "@/lib/validations";
+import { checkoutSchema, type AddressInput } from "@/lib/validations";
 import { getCurrentUser } from "@/lib/session";
 import {
   successResponse,
@@ -29,6 +29,7 @@ import {
   generateInvoiceNumber,
 } from "@/lib/utils";
 import { sendOrderConfirmationEmail } from "@/lib/email";
+import type { OrderAddress } from "@/types";
 
 // ------------------------------------------------------------
 // Request validation
@@ -59,6 +60,25 @@ class CheckoutError extends Error {
   }
 }
 
+// The address snapshot stored on the order. A saved address arrives with null
+// in its empty columns and with account-only fields (isDefault, type): keep
+// the postal fields and leave out whatever is empty, so every order stores
+// the same shape whether the address was typed in or picked from the account.
+function toOrderAddress(a: AddressInput): OrderAddress {
+  return {
+    firstName: a.firstName,
+    lastName: a.lastName,
+    ...(a.company ? { company: a.company } : {}),
+    addressLine1: a.addressLine1,
+    ...(a.addressLine2 ? { addressLine2: a.addressLine2 } : {}),
+    city: a.city,
+    ...(a.state ? { state: a.state } : {}),
+    postalCode: a.postalCode ?? "",
+    country: a.country,
+    ...(a.phone ? { phone: a.phone } : {}),
+  };
+}
+
 // Money is computed in integer cents to avoid floating point drift.
 const toCents = (v: string | number) => Math.round(Number(v) * 100);
 const fromCents = (c: number) => (c / 100).toFixed(2);
@@ -83,15 +103,9 @@ export async function POST(req: NextRequest) {
       return validationErrorResponse(parsed.error);
     }
 
-    const {
-      billingAddress,
-      shippingAddress,
-      shippingMethodId,
-      couponCode,
-      notes,
-      guestEmail,
-      items,
-    } = parsed.data;
+    const { shippingMethodId, couponCode, notes, guestEmail, items } = parsed.data;
+    const billingAddress = toOrderAddress(parsed.data.billingAddress);
+    const shippingAddress = toOrderAddress(parsed.data.shippingAddress);
 
     if (!shippingAddress.phone || shippingAddress.phone.trim().length < 8) {
       return errorResponse(
